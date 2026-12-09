@@ -2,14 +2,15 @@ import org.squeryl.{Session, SessionFactory}
 
 object SqlService {
   def executeQuery(taintedSql: String): String = {
+    // Only the database health check is supported; list any future queries here as fixed SQL.
+    val sql = List("SELECT 1").find(_.equalsIgnoreCase(taintedSql.trim))
+    if (sql.isEmpty) return ""
     val session = SessionFactory.newSession
     session.bindToCurrentThread
     try {
       val stmt = Session.currentSession.connection.createStatement()
       try {
-        //CWE-89
-        //SINK
-        val rs = stmt.executeQuery(taintedSql)
+        val rs = stmt.executeQuery(sql.get)
         try {
           val md = rs.getMetaData
           val n = md.getColumnCount
