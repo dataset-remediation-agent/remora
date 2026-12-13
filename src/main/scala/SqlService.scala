@@ -2,14 +2,15 @@ import org.squeryl.{Session, SessionFactory}
 
 object SqlService {
   def executeQuery(taintedSql: String): String = {
+    // List only the fixed queries this endpoint is intended to expose.
+    val allowedSql = Seq("SELECT 1").find(_.equalsIgnoreCase(taintedSql.trim.stripSuffix(";").trim))
+      .getOrElse(throw new java.sql.SQLException("Unsupported query"))
     val session = SessionFactory.newSession
     session.bindToCurrentThread
     try {
       val stmt = Session.currentSession.connection.createStatement()
       try {
-        //CWE-89
-        //SINK
-        val rs = stmt.executeQuery(taintedSql)
+        val rs = stmt.executeQuery(allowedSql)
         try {
           val md = rs.getMetaData
           val n = md.getColumnCount
