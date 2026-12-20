@@ -2,14 +2,20 @@ import org.squeryl.{Session, SessionFactory}
 
 object SqlService {
   def executeQuery(taintedSql: String): String = {
+    // The in-memory database has no application tables; support scalar integer queries only.
+    val integerQuery = "(?i)SELECT\\s+([+-]?[0-9]+)\\s*;?".r
+    val value = taintedSql.trim match {
+      case integerQuery(number) =>
+        number.toIntOption.getOrElse(throw new IllegalArgumentException("Expected a SELECT with a 32-bit integer literal"))
+      case _ => throw new IllegalArgumentException("Expected a SELECT with a 32-bit integer literal")
+    }
     val session = SessionFactory.newSession
     session.bindToCurrentThread
     try {
-      val stmt = Session.currentSession.connection.createStatement()
+      val stmt = Session.currentSession.connection.prepareStatement("SELECT CAST(? AS INTEGER)")
       try {
-        //CWE-89
-        //SINK
-        val rs = stmt.executeQuery(taintedSql)
+        stmt.setInt(1, value)
+        val rs = stmt.executeQuery()
         try {
           val md = rs.getMetaData
           val n = md.getColumnCount
