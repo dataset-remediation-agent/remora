@@ -2,14 +2,21 @@ import org.squeryl.{Session, SessionFactory}
 
 object SqlService {
   def executeQuery(taintedSql: String): String = {
+    // This endpoint supports a scalar integer query, not arbitrary SQL.
+    val scalarQuery = "(?i)SELECT\\s+([+-]?[0-9]+)\\s*;?".r
+    val value = (taintedSql.trim match {
+      case scalarQuery(number) => number.toIntOption
+      case _ => None
+    }).getOrElse(throw new IllegalArgumentException("Only SELECT of a single integer is supported"))
     val session = SessionFactory.newSession
     session.bindToCurrentThread
     try {
-      val stmt = Session.currentSession.connection.createStatement()
+      val stmt = Session.currentSession.connection.prepareStatement("SELECT CAST(? AS INTEGER)")
       try {
         //CWE-89
         //SINK
-        val rs = stmt.executeQuery(taintedSql)
+        stmt.setInt(1, value)
+        val rs = stmt.executeQuery()
         try {
           val md = rs.getMetaData
           val n = md.getColumnCount
