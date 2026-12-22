@@ -2,14 +2,20 @@ import org.squeryl.{Session, SessionFactory}
 
 object SqlService {
   def executeQuery(taintedSql: String): String = {
+    // Accept only a scalar integer query; SQL syntax is supplied by the service.
+    val scalarQuery = "(?i)SELECT\\s+([+-]?[0-9]+)\\s*;?".r
+    val value = taintedSql.trim match {
+      case scalarQuery(literal) => literal.toIntOption
+      case _ => None
+    }
+    if (value.isEmpty) return "Unsupported query"
     val session = SessionFactory.newSession
     session.bindToCurrentThread
     try {
-      val stmt = Session.currentSession.connection.createStatement()
+      val stmt = Session.currentSession.connection.prepareStatement("SELECT CAST(? AS INTEGER)")
       try {
-        //CWE-89
-        //SINK
-        val rs = stmt.executeQuery(taintedSql)
+        value.foreach(number => stmt.setInt(1, number))
+        val rs = stmt.executeQuery()
         try {
           val md = rs.getMetaData
           val n = md.getColumnCount
